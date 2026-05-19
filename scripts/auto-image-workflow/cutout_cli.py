@@ -16,6 +16,8 @@ DEFAULT_COMPONENT_OUTPUT_WIDTH = 400
 DEFAULT_COMPONENT_OUTPUT_HEIGHT = 400
 DEFAULT_SOFT_START_DISTANCE = 15.0
 DEFAULT_SOFT_END_DISTANCE = 180.0
+KEY_DOMINANCE_THRESHOLD = 12.0
+KEY_DISTANCE_THRESHOLD = 28.0
 
 
 def parse_args():
@@ -59,6 +61,12 @@ def parse_args():
         type=int,
         default=2,
         help="alpha 羽化半径（像素），默认 2",
+    )
+    parser.add_argument(
+        "--edge-tighten",
+        type=int,
+        default=2,
+        help="alpha 收边像素，默认 2；会轻微向内压缩轮廓以去除脏边",
     )
     parser.add_argument(
         "--soft-start-distance",
@@ -149,6 +157,8 @@ def validate_args(args):
         raise ValueError("`--color-tolerance` 必须大于 0。")
     if args.feather < 0:
         raise ValueError("`--feather` 不能小于 0。")
+    if args.edge_tighten < 0 or args.edge_tighten > 16:
+        raise ValueError("`--edge-tighten` 必须在 [0, 16] 范围内。")
     if args.output_width < 1 or args.output_height < 1:
         raise ValueError("`--output-width` 和 `--output-height` 必须大于等于 1。")
     if args.soft_start_distance < 0 or args.soft_end_distance <= args.soft_start_distance:
@@ -314,12 +324,116 @@ def distance_to_soft_alpha(distance_map, start_distance, end_distance):
     return np.clip(alpha, 0.0, 255.0).astype(np.uint8)
 
 
-def compose_alpha(distance_map, start_distance, end_distance):
-    return distance_to_soft_alpha(
+def get_spill_channels(background_rgb):
+    channels = np.asarray(background_rgb, dtype=np.float32).reshape(-1)
+    if channels.size != 3:
+        return []
+    key_max = float(np.max(channels))
+    if key_max < 128.0:
+        return []
+    return [
+        index
+        for index, value in enumerate(channels.tolist())
+        if value >= key_max - 16.0 and value >= 128.0
+    ]
+
+
+def key_channel_dominance(image_rgb, spill_channels):
+    if not spill_channels:
+        return np.zeros(image_rgb.shape[:2], dtype=np.float32)
+
+    image_float = image_rgb.astype(np.float32)
+    non_spill = [idx for idx in range(3) if idx not in spill_channels]
+    if len(spill_channels) > 1:
+        key_strength = np.min(image_float[:, :, spill_channels], axis=2)
+    else:
+        key_strength = image_float[:, :, spill_channels[0]]
+
+    if non_spill:
+        non_key_strength = np.max(image_float[:, :, non_spill], axis=2)
+    else:
+        non_key_strength = np.zeros(image_rgb.shape[:2], dtype=np.float32)
+    return key_strength - non_key_strength
+
+
+def dominance_alpha(image_rgb, background_rgb, spill_channels):
+    if not spill_channels:
+        return np.full(image_rgb.shape[:2], 255, dtype=np.uint8)
+
+    image_float = image_rgb.astype(np.float32)
+    non_spill = [idx for idx in range(3) if idx not in spill_channels]
+    if len(spill_channels) > 1:
+        key_strength = np.min(image_float[:, :, spill_channels], axis=2)
+    else:
+        key_strength = image_float[:, :, spill_channels[0]]
+
+    if non_spill:
+        non_key_strength = np.max(image_float[:, :, non_spill], axis=2)
+    else:
+        non_key_strength = np.zeros(image_rgb.shape[:2], dtype=np.float32)
+
+    dominance = key_strength - non_key_strength
+    denominator = np.maximum(
+        1.0,
+        float(np.max(np.asarray(background_rgb, dtype=np.float32))) - non_key_strength,
+    )
+    normalized = 1.0 - np.minimum(1.0, np.maximum(0.0, dominance) / denominator)
+    alpha = np.where(dominance <= 0.0, 255.0, normalized * 255.0)
+    return np.clip(alpha, 0.0, 255.0).astype(np.uint8)
+
+
+def looks_key_colored(distance_map, image_rgb, background_rgb, spill_channels):
+    if not spill_channels:
+        return np.ones(image_rgb.shape[:2], dtype=bool)
+
+    dominance = key_channel_dominance(image_rgb, spill_channels)
+    return (distance_map <= KEY_DISTANCE_THRESHOLD) | (dominance >= KEY_DOMINANCE_THRESHOLD)
+
+
+def cleanup_spill(image_rgb, alpha, spill_channels):
+    if not spill_channels:
+        return image_rgb
+
+    corrected = image_rgb.astype(np.float32).copy()
+    non_spill = [idx for idx in range(3) if idx not in spill_channels]
+    if not non_spill:
+        return corrected.astype(np.uint8)
+
+    # Clean only partially transparent edge pixels; fully opaque interiors keep original shading.
+    partial_mask = (alpha > 0) & (alpha < 252)
+    if not np.any(partial_mask):
+        return corrected.astype(np.uint8)
+
+    anchor = np.max(corrected[:, :, non_spill], axis=2)
+    cap = np.maximum(0.0, anchor - 1.0)
+    for channel in spill_channels:
+        corrected[:, :, channel] = np.where(
+            partial_mask & (corrected[:, :, channel] > cap),
+            cap,
+            corrected[:, :, channel],
+        )
+
+    return np.clip(corrected, 0.0, 255.0).astype(np.uint8)
+
+
+def compose_alpha(image_rgb, background_rgb, distance_map, start_distance, end_distance):
+    soft_alpha = distance_to_soft_alpha(
         distance_map,
         start_distance=start_distance,
         end_distance=end_distance,
     )
+    spill_channels = get_spill_channels(background_rgb)
+    if not spill_channels:
+        return soft_alpha
+
+    key_like = looks_key_colored(distance_map, image_rgb, background_rgb, spill_channels)
+    dominance_alpha_map = dominance_alpha(image_rgb, background_rgb, spill_channels)
+    opaque_alpha = np.full_like(soft_alpha, 255, dtype=np.uint8)
+    return np.where(
+        key_like,
+        np.minimum(soft_alpha, dominance_alpha_map),
+        opaque_alpha,
+    ).astype(np.uint8)
 
 
 def decontaminate_foreground(image_rgb, alpha, background_rgb):
@@ -335,7 +449,34 @@ def decontaminate_foreground(image_rgb, alpha, background_rgb):
         softened = observed * (mix_strength * 0.12) + corrected * (1.0 - mix_strength * 0.12)
         corrected = np.where(edge_mask[..., None], softened, corrected)
     corrected[alpha == 0] = 0
-    return np.clip(corrected, 0.0, 255.0).astype(np.uint8)
+    corrected = np.clip(corrected, 0.0, 255.0).astype(np.uint8)
+    spill_channels = get_spill_channels(background_rgb)
+    return cleanup_spill(corrected, alpha, spill_channels)
+
+
+def polish_alpha_edges(alpha, tighten_pixels, feather_radius):
+    matte = np.clip(alpha, 0, 255).astype(np.uint8)
+
+    if tighten_pixels > 0:
+        kernel_size = tighten_pixels * 2 + 1
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+        matte = cv2.erode(matte, kernel, iterations=1)
+
+    if feather_radius > 0:
+        blur_size = max(3, feather_radius * 4 + 1)
+        if blur_size % 2 == 0:
+            blur_size += 1
+        sigma = max(0.5, feather_radius * 0.6)
+        matte = cv2.GaussianBlur(
+            matte,
+            (blur_size, blur_size),
+            sigmaX=sigma,
+            sigmaY=sigma,
+            borderType=cv2.BORDER_REPLICATE,
+        )
+
+    matte[(matte > 0) & (matte < DEFAULT_ALPHA_CUTOFF)] = 0
+    return matte.astype(np.uint8)
 
 
 def compose_rgba(image_rgb, alpha):
@@ -646,9 +787,16 @@ def main():
         raise RuntimeError("未检测到足够明显的主体，请检查图片是否为纯色背景，或适当调大 `--color-tolerance`。")
 
     alpha = compose_alpha(
+        image_rgb=image_rgb,
+        background_rgb=background_rgb,
         distance_map=distance_map,
         start_distance=args.soft_start_distance,
         end_distance=args.soft_end_distance,
+    )
+    alpha = polish_alpha_edges(
+        alpha,
+        tighten_pixels=args.edge_tighten,
+        feather_radius=args.feather,
     )
     corrected_rgb = decontaminate_foreground(image_rgb, alpha, background_rgb)
     rgba = compose_rgba(corrected_rgb, alpha)
@@ -689,6 +837,7 @@ def main():
         "edge_sample_width": sample_width,
         "color_tolerance": args.color_tolerance,
         "feather": args.feather,
+        "edge_tighten": args.edge_tighten,
         "soft_start_distance": args.soft_start_distance,
         "soft_end_distance": args.soft_end_distance,
         "warnings": warnings,
