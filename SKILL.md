@@ -2,13 +2,13 @@
 name: jimeng-auto-image-public
 description: 用真实 Chrome/Edge 浏览器自动执行即梦/Jimeng 生图、批量 manifest、四场景路由、提示词书写、抠图友好提示、透明后处理和抓错图防护。Use when the user says 生成图片, 生成某某图片, 直接生图, 生成UI/界面/按钮/图标, 生成背景/场景/环境, 生成人物/角色/头像/立绘, 抠图, 透明背景, or asks to open Jimeng in the sandbox/VM browser and export game/UI image assets.
 metadata:
-  version: 1.1.2
+  version: 1.1.3
 ---
 
 # Jimeng Auto Image
 
 > **一句话**: 将自然语言生图请求路由为即梦四类资产任务，并用真实浏览器生成、下载、抠图和验收。
-> **版本**: v1.1.2
+> **版本**: v1.1.3
 > **用途**: 自动生成直接图片、UI、背景、人物四类游戏/项目位图资产。
 > **适用范围**: 需要通过即梦网页、真实浏览器登录态、批量任务、透明抠图或组件导出的生图工作。
 
@@ -41,6 +41,7 @@ metadata:
 - @动作: 默认用 `scripts/auto-image-workflow/create-scenario-manifest.mjs` 生成 manifest，不要手写旧三场景模板。
 - @动作: UI 场景默认不添加任何参考图；除非用户明确给出图片路径，否则 manifest 必须省略 `referenceImages`。
 - @动作: 如果用户只说“生成图片”，归为 `direct-image`；如果同一句含有人物/角色/头像/立绘，优先归为 `character`；含 UI/按钮/图标时优先归为 `ui`。
+- @动作: `direct-image`、`ui`、`character` 必须默认只生成一个独立主体/一个物品；不要让提示词要求多个道具、UI 套装、组合展示、物品堆叠、多格排版或多个变体。
 - @动作: 需要查看完整路由示例时读取 [scenario-routing.md](references/scenario-routing.md)。
 
 ### @步骤2: 自动写提示词并生成 manifest
@@ -61,6 +62,7 @@ node "$workflow\create-scenario-manifest.mjs" --text "生成蓝发法师人物�
 - @动作: 单场景请求使用 `--scenario auto`，让脚本按触发词自动判断。
 - @动作: 要一次生成四类测试 manifest 时使用 `--all`。
 - @动作: UI、人物和用户明确要求透明/抠图的任务必须保留 `cutoutPolicy: "solid_background_high_contrast"`。
+- @动作: 自动提示词必须明确写入“单主体要求”，否则多个物品会在生图中融合，导致抠图、组件提取和验收失败。
 - @动作: 提示词必须默认避开敏感词、可读文字、标签、水印，以及透明后处理会失败的漂浮特效、阴影、光环、棋盘格透明和白/黑背景。
 
 ### @步骤3: 用真实浏览器运行即梦
@@ -128,6 +130,7 @@ $env:AUTO_IMAGE_PROJECT_ROOT = (Get-Location).Path
 
 ## 版本历史
 
+- **v1.1.3** (2026-05-19) - 调整自动提示词为单主体/单物品策略：直接图、UI 和人物默认只生成一个独立主体，禁止多个物品、套装、组合展示、堆叠和多格排版；背景只保留单一完整场景。
 - **v1.1.2** (2026-05-19) - 修复直接生图仍可能抓到旧 DOM 懒加载图片的问题：提交前等待页面图片稳定，主动轮询 `get_history_by_ids`，并在有 `historyRecordId/pre_gen_item_ids` 时禁用纯 DOM 稳定兜底。
 - **v1.1.1** (2026-05-19) - 在运行命令中显式设置 `AUTO_IMAGE_PROJECT_ROOT`，确保生成、日志和透明后处理产物落在当前项目目录。
 - **v1.1.0** (2026-05-19) - 按 KZ 语义化规范重构主文档，新增四场景自动路由 manifest 脚本，强化无 UI 参考图、真实浏览器、抠图和抓错图验证规则。

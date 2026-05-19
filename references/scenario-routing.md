@@ -18,6 +18,8 @@ Do not add UI reference image paths by default. The UI scenario must be prompt-o
 ## Prompt Defaults
 
 - Add `不要文字、不要标签、不要水印、不要敏感词或违规内容` to all scenarios.
+- For `direct-image`, `ui`, and `character`, require exactly one standalone subject/object. Explicitly forbid multiple objects, prop sets, UI kits, combined displays, object piles, collage layouts, multiple variants, and multi-slot grids.
+- For `background`, keep one complete scene only. Explicitly forbid stitched multiple scenes, foreground object piles, and prop collections.
 - Add `cutoutPolicy: "solid_background_high_contrast"` for `ui` and `character`.
 - Add cutout policy for `direct-image` only when the user asks for `透明`, `抠图`, `去背`, or component extraction.
 - Do not add cutout policy for `background` unless the user explicitly asks for it.
@@ -26,7 +28,7 @@ Do not add UI reference image paths by default. The UI scenario must be prompt-o
 
 These user inputs must route deterministically:
 
-- `生成图片：蒸汽朋克城市飞艇概念图` -> `direct-image`
-- `生成赛博朋克按钮 UI` -> `ui`
+- `生成图片：蒸汽朋克城市飞艇概念图` -> `direct-image` and prompt as one standalone airship object, not a city scene or fleet
+- `生成赛博朋克按钮 UI` -> `ui` and prompt as one button only, not a UI kit
 - `生成雪山营地背景` -> `background`
-- `生成蓝发法师人物立绘` -> `character`
+- `生成蓝发法师人物立绘` -> `character` and prompt as one character only

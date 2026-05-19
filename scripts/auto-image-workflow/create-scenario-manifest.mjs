@@ -162,6 +162,8 @@ function buildEntry(scenario, text, options) {
   const id = makeId(scenario, text, options.idPrefix);
   const cutoutPolicy = shouldCutout(scenario, text, options.cutout) ? 'solid_background_high_contrast' : '';
   const commonNegative = '不要文字、不要标签、不要水印、不要敏感词或违规内容';
+  const singleObjectRule =
+    '单主体要求：必须只生成一个独立主体/一个物品，主体单独居中且边缘完整；不要多个物品、道具套装、组合展示、物品堆叠、拼贴图、多个主体变体或多格排版，避免元素融合。';
   const entry = {
     id,
     scenario,
@@ -171,32 +173,32 @@ function buildEntry(scenario, text, options) {
   };
 
   if (scenario === 'ui') {
-    entry.prompt = `UI：围绕“${text}”生成同风格游戏 UI 资产，包含可拆分的按钮、面板、横幅、图标底座或标签装饰；元素之间留足分隔空间；${commonNegative}。`;
-    entry.styleHints = ['统一 UI 材质', '清晰外轮廓', '适合切分为独立组件'];
+    entry.prompt = `UI：围绕“${text}”只生成一个具体游戏 UI 资产，以用户请求中的核心对象为准，例如一个按钮、一个图标、一个面板或一个横幅；${singleObjectRule} ${commonNegative}。`;
+    entry.styleHints = ['统一 UI 材质', '清晰外轮廓', '单一 UI 主体'];
     entry.backgroundHints = ['纯净统一背景'];
-    entry.sizeRequirement = '元素不要重叠，不要真实文字，留出透明抠图和组件裁切边距。';
+    entry.sizeRequirement = '单个 UI 主体居中，不要生成 UI 套装或多个变体，不要真实文字，留出透明抠图和组件裁切边距。';
     entry.outputWidth = 1024;
     entry.outputHeight = 1024;
   } else if (scenario === 'background') {
-    entry.prompt = `背景：围绕“${text}”生成一张无人物的游戏场景背景，空间层次清晰，适合放置角色和 UI；${commonNegative}。`;
+    entry.prompt = `背景：围绕“${text}”生成一张单一完整游戏场景背景，无人物，空间层次清晰，适合放置角色和 UI；只保留一个主场景，不要多个场景拼接、道具堆叠或前景物品集合；${commonNegative}。`;
     entry.styleHints = ['项目世界观一致', '前中后景明确', '可用作关卡或页面背景'];
     entry.backgroundHints = ['场景纵深', '可叠加 UI 的留白区域'];
-    entry.sizeRequirement = '横版或项目指定比例，关键内容不要贴边，中央和上方保留可叠加空间。';
+    entry.sizeRequirement = '横版或项目指定比例，关键场景不要贴边，中央和上方保留可叠加空间，避免前景堆很多小物件。';
     entry.outputWidth = 1600;
     entry.outputHeight = 900;
   } else if (scenario === 'character') {
-    entry.prompt = `人物：围绕“${text}”生成单独角色、人物、头像或立绘主体，全身或半身完整，边缘清楚，姿态稳定；不要其他人物、不要场景；${commonNegative}。`;
-    entry.styleHints = ['项目角色画风', '主体比例稳定', '适合透明背景交付'];
+    entry.prompt = `人物：围绕“${text}”只生成一个单独角色、人物、头像或立绘主体，全身或半身完整，边缘清楚，姿态稳定；${singleObjectRule} 不要其他人物、宠物、坐骑、随从、多个姿势或场景；${commonNegative}。`;
+    entry.styleHints = ['项目角色画风', '单一角色主体', '适合透明背景交付'];
     entry.backgroundHints = ['纯净统一背景'];
-    entry.sizeRequirement = '单主体居中，四周保留安全边距，避免裁掉头发、手、脚、武器或衣摆。';
+    entry.sizeRequirement = '单个角色居中，四周保留安全边距，避免裁掉头发、手、脚、单件随身道具或衣摆。';
     entry.outputWidth = 1024;
     entry.outputHeight = 1024;
     entry.subjectWidthRatio = 0.78;
     entry.subjectHeightRatio = 0.86;
   } else {
-    entry.prompt = `直接生图：围绕“${text}”生成一张完整的游戏概念图或插画，主体明确，构图完整，画面干净；${commonNegative}。`;
-    entry.styleHints = ['项目既有美术风格', '清晰主体', '可直接验收的单张成图'];
-    entry.sizeRequirement = '保持完整构图，关键元素不要贴边，便于后续裁切或缩放。';
+    entry.prompt = `直接生图：围绕“${text}”只生成一个独立游戏物品/单体资产，以用户请求中的核心物件为唯一主体，画面干净；${singleObjectRule} 不要场景插画、展示台、多个道具或道具集合；${commonNegative}。`;
+    entry.styleHints = ['项目既有美术风格', '清晰单主体', '可直接验收的单张成图'];
+    entry.sizeRequirement = '单个主体居中，关键外轮廓不要贴边，便于后续裁切或缩放。';
   }
 
   if (cutoutPolicy) {
