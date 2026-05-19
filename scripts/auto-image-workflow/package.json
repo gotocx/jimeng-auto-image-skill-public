@@ -1,0 +1,8 @@
+{
+  "name": "auto-image-workflow",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "puppeteer-core": "^24.42.0"
+  }
+}

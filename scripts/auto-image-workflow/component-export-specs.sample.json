@@ -1,0 +1,27 @@
+[
+  {
+    "subjects": ["subject_01", "subject_02"],
+    "outputWidth": 400,
+    "outputHeight": 500,
+    "subjectWidthRatio": 0.8,
+    "subjectHeightRatio": 0.8,
+    "nameSuffix": "card"
+  },
+  {
+    "subjects": ["subject_03", "subject_04"],
+    "outputWidth": 300,
+    "outputHeight": 300,
+    "subjectWidthRatio": 0.76,
+    "subjectHeightRatio": 0.76,
+    "nameSuffix": "square"
+  },
+  {
+    "subjects": ["subject_05", "subject_06"],
+    "outputWidth": 500,
+    "outputHeight": 300,
+    "subjectWidthRatio": 0.78,
+    "subjectHeightRatio": 0.82,
+    "fitMode": "stretch",
+    "nameSuffix": "banner"
+  }
+]
